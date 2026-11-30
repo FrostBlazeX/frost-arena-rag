@@ -435,3 +435,58 @@ def test_stream_generation_failure_returns_degraded_outcome(
     assert "event: answer\n" in body
     assert "event: done\n" in body
     assert "event: error\n" not in body
+
+
+def test_stream_retrieval_error_emits_error_without_done(
+    api, configure_pipeline, monkeypatch
+):
+    configure_pipeline()
+
+    def fail_retrieval(q):
+        raise RuntimeError("Database unavailable")
+
+    monkeypatch.setattr(main, "_retrieve_pool", fail_retrieval)
+
+    response = api.get(
+        "/ask/stream",
+        params={"q": "A fresh retrieval failure test question"},
+    )
+
+    body = response.text
+
+    assert response.status_code == 200
+    assert "event: error\n" in body
+    assert '"code": "internal_error"' in body
+    assert '"step": "retrieve"' in body
+    assert "event: done\n" not in body
+    assert "event: answer\n" not in body
+
+
+def test_closing_stream_stops_pipeline(configure_pipeline, monkeypatch):
+    configure_pipeline()
+
+    grounding_called = False
+
+    def fail_if_grounding_runs(answer, sources):
+        nonlocal grounding_called
+        grounding_called = True
+        pytest.fail("Grounding should not run after stream closure")
+
+    monkeypatch.setattr(main, "check_grounding", fail_if_grounding_runs)
+
+    stream = main.stream_ask("What time does happy hour start?")
+
+    try:
+        while True:
+            event = next(stream)
+
+            if (
+                event.startswith("event: step\n")
+                and '"id": "generate"' in event
+                and '"status": "started"' in event
+            ):
+                break
+    finally:
+        stream.close()
+
+    assert grounding_called is False

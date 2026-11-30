@@ -550,7 +550,7 @@ def stream_ask(q: str, k: int = 3):
                     current_step = data["id"]
                 elif data["status"] in ("completed", "failed"):
                     current_step = None
-
+                print(f"[STEP] {data['id']} {data['status']}", flush=True)
                 yield sse_event("step", data)
 
             elif event == "result":
