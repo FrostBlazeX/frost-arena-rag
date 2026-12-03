@@ -259,12 +259,17 @@ def redact_pii(text: str) -> str:
         text = pattern.sub(replacement, text)
     return text
 
+def redact_sources(sources: list[str]) -> list[str]:
+    return [redact_pii(source) for source in sources]
 
 @app.get("/search")
 @limiter.limit("30/minute")
 def search(request: Request, q: str, k: int = 3):
     chunks, scores, _ = retrieve(q, k)
-    return [{"document": d, "score": round(s, 4)} for d, s in zip(chunks, scores)]
+    return [
+        {"document": redact_pii(d), "score": round(s, 4)}
+        for d, s in zip(chunks, scores)
+    ]
 
 
 def ask_pipeline(q: str, k: int = 3):
@@ -276,11 +281,19 @@ def ask_pipeline(q: str, k: int = 3):
 
         # Cache hit: no pipeline steps need to run.
         if cache_key in _ASK_CACHE:
-            cached = _ASK_CACHE[cache_key]
+            cached = {
+                **_ASK_CACHE[cache_key],
+                "sources": redact_sources(
+                    _ASK_CACHE[cache_key].get("sources", [])
+                ),
+            }
+
+            # Ensure even previously cached entries are now safe.
+            _ASK_CACHE[cache_key] = cached
             trace.update(
-                output=cached["answer"],
-                metadata={"cache": "hit"},
-            )
+                    output=cached["answer"],
+                    metadata={"cache": "hit"},
+                )
             yield {"event": "result", "data": {**cached, "cached": True}}
             return
 
@@ -393,6 +406,7 @@ def ask_pipeline(q: str, k: int = 3):
 
         # Rerank after both question guardrails pass.
         chunks = rerank(q, pool, k)
+        safe_sources = redact_sources(chunks)
 
         context = "\n".join(f"- {c}" for c in chunks)
 
@@ -436,7 +450,7 @@ def ask_pipeline(q: str, k: int = 3):
             response = {
                 "question": q,
                 "answer": answer,
-                "sources": chunks,
+                "sources": safe_sources,
                 "degraded": True,
             }
 
@@ -485,7 +499,7 @@ def ask_pipeline(q: str, k: int = 3):
             response = {
                 "question": q,
                 "answer": safe,
-                "sources": chunks,
+                "sources": safe_sources,
                 "rejected": "ungrounded",
             }
 
@@ -520,7 +534,7 @@ def ask_pipeline(q: str, k: int = 3):
         response = {
             "question": q,
             "answer": answer,
-            "sources": chunks,
+            "sources": safe_sources,
         }
 
         _ASK_CACHE[cache_key] = response

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-
+import json
 import main
 
 
@@ -31,8 +31,13 @@ def configure_pipeline(monkeypatch):
         injection=None,
         grounding=None,
         generation="The answer is supported.",
+        sources=None,
     ):
-        chunks = ["A source passage."]
+        chunks = (
+            list(sources)
+            if sources is not None
+            else ["A source passage."]
+        )
 
         monkeypatch.setattr(
             main,
@@ -490,3 +495,125 @@ def test_closing_stream_stops_pipeline(configure_pipeline, monkeypatch):
         stream.close()
 
     assert grounding_called is False
+
+def test_redact_pii_redacts_email_and_phone():
+    text = (
+        "Contact events@frostarena.co.uk "
+        "or 01865 555 0192."
+    )
+
+    assert main.redact_pii(text) == (
+        "Contact [REDACTED_EMAIL] "
+        "or [REDACTED_PHONE]."
+    )
+
+@pytest.mark.parametrize(
+    ("generation", "grounding"),
+    [
+        ("The answer is supported.", None),
+        (RuntimeError("Generation service unavailable"), None),
+        (
+            "An unsupported answer.",
+            {"grounded": 0, "reason": "Unsupported factual claim"},
+        ),
+    ],
+    ids=["answered", "degraded", "ungrounded"],
+)
+def test_ask_redacts_sources_for_all_outcomes(
+    api, configure_pipeline, generation, grounding
+):
+    configure_pipeline(
+        generation=generation,
+        grounding=grounding,
+        sources=[
+            "Contact events@frostarena.co.uk or 01865 555 0192."
+        ],
+    )
+
+    response = api.get(
+        "/ask",
+        params={"q": "What time does happy hour start?"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["sources"] == [
+        "Contact [REDACTED_EMAIL] or [REDACTED_PHONE]."
+    ]
+
+def test_ask_redacts_sources_from_existing_cache(api):
+    question = "What time does happy hour start?"
+
+    main._ASK_CACHE[(question.lower(), 3)] = {
+        "question": question,
+        "answer": "Cached answer.",
+        "sources": [
+            "Contact events@frostarena.co.uk or 01865 555 0192."
+        ],
+    }
+
+    response = api.get("/ask", params={"q": question})
+
+    assert response.status_code == 200
+    assert response.json()["sources"] == [
+        "Contact [REDACTED_EMAIL] or [REDACTED_PHONE]."
+    ]
+    assert main._ASK_CACHE[(question.lower(), 3)]["sources"] == [
+        "Contact [REDACTED_EMAIL] or [REDACTED_PHONE]."
+    ]
+
+def test_stream_redacts_sources(api, configure_pipeline):
+    configure_pipeline(
+        sources=[
+            "Contact events@frostarena.co.uk or 01865 555 0192."
+        ],
+    )
+
+    response = api.get(
+        "/ask/stream",
+        params={"q": "What time does happy hour start?"},
+    )
+
+    assert response.status_code == 200
+
+    answer_event = next(
+        block
+        for block in response.text.split("\n\n")
+        if block.startswith("event: answer\n")
+    )
+
+    data_line = next(
+        line for line in answer_event.splitlines()
+        if line.startswith("data: ")
+    )
+
+    answer_data = json.loads(data_line.removeprefix("data: "))
+
+    assert answer_data["sources"] == [
+        "Contact [REDACTED_EMAIL] or [REDACTED_PHONE]."
+    ]
+
+def test_search_redacts_source_documents(api, monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "retrieve",
+        lambda q, k: (
+            ["Contact events@frostarena.co.uk or 01865 555 0192."],
+            [1],
+            0.1,
+        ),
+    )
+
+    response = api.get(
+        "/search",
+        params={"q": "events manager"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "document": (
+                "Contact [REDACTED_EMAIL] or [REDACTED_PHONE]."
+            ),
+            "score": 1,
+        }
+    ]

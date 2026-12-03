@@ -15,14 +15,14 @@ CURATED = [
     "FA-SILVER membership costs £45 a month and adds 10% off all food and drink.",
     "FA-GOLD membership costs £75 a month and includes unlimited VIP booth bookings plus a monthly guest pass.",
     "The signature cocktail list features the Frostbite Martini, the Blue Line Mule, and the Powerplay Punch.",
-    "Private event bookings go through the events manager, Priya Chauhan, at events@frostarena.co.uk or 01865 555 0192.",
+    "Private event bookings are handled by the events manager.",
     "Screen 12, the main four-metre projector wall, can be hired for private viewing parties on non-match days.",
 ]
 
 # --- Anchor records: FIXED opaque ids, referenced by retrieval_eval.py -------
 ANCHORS = [
     "Booking BK-7F3Q is a private viewing-party reservation for the North London derby in VIP Booth 3 on 14 December, seating 8 guests, with a £60 bar credit.",
-    "Staff member S-204 is Priya Chauhan, the events manager, reachable on extension 192.",
+    "Staff record S-204 identifies the events manager.",
     "Menu item SKU-30214 is the Powerplay Punch, a £9 signature cocktail.",
     "Member M-10432 holds an FA-GOLD membership, active since March 2026, with 1,240 loyalty points.",
     "Room code R-14C is the upstairs mezzanine, hireable for private parties of up to 30 guests.",
@@ -37,10 +37,6 @@ _EVENTS = [
 ]
 _BOOTHS = ["VIP Booth 1", "VIP Booth 2", "VIP Booth 3",
            "VIP Booth 4", "the mezzanine", "the terrace", "Screen 12"]
-_FIRSTS = ["James", "Aisha", "Tom", "Grace", "Mohammed", "Chloe", "Daniel", "Sofia", "Liam", "Nadia",
-           "Ben", "Yusuf", "Ella", "Marcus", "Leah", "Owen", "Zara", "Caleb", "Maya", "Hannah"]
-_LASTS = ["Okafor", "Bennett", "Fletcher", "Hughes", "Abara", "Nowak", "Reilly", "Santos", "Khan",
-          "Walsh", "Mensah", "Patel", "Doyle", "Osei", "Lambert", "Ryan", "Idris", "Barnes", "Flynn", "Hale"]
 _ROLES = ["bar supervisor", "floor manager", "head chef", "sous chef", "duty manager",
           "security lead", "AV technician", "reservations host", "marketing coordinator", "assistant manager"]
 _COCKTAILS = ["the Frostbite Martini", "the Blue Line Mule", "the Slapshot Spritz", "the Blue Line Negroni",
@@ -84,11 +80,12 @@ def _generate_operational(seed=42):
 
     # Staff (~60)
     codes = _unique_codes(
-        rng, "S-", lambda r: str(r.randint(100, 999)), 60, {"204"})
+        rng, "S-", lambda r: str(r.randint(100, 999)), 60, {"204"}
+    )
     for c in codes:
-        name = f"{rng.choice(_FIRSTS)} {rng.choice(_LASTS)}"
-        docs.append(f"Staff member S-{c[2:]} is {name}, {rng.choice(_ROLES)}, "
-                    f"reachable on extension {rng.randint(100, 499)}.")
+        docs.append(
+            f"Staff record S-{c[2:]} identifies a {rng.choice(_ROLES)}."
+        )
 
     # Menu items (~60)
     codes = _unique_codes(
