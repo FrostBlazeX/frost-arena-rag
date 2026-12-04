@@ -496,6 +496,7 @@ def test_closing_stream_stops_pipeline(configure_pipeline, monkeypatch):
 
     assert grounding_called is False
 
+
 def test_redact_pii_redacts_email_and_phone():
     text = (
         "Contact events@frostarena.co.uk "
@@ -506,6 +507,7 @@ def test_redact_pii_redacts_email_and_phone():
         "Contact [REDACTED_EMAIL] "
         "or [REDACTED_PHONE]."
     )
+
 
 @pytest.mark.parametrize(
     ("generation", "grounding"),
@@ -540,6 +542,7 @@ def test_ask_redacts_sources_for_all_outcomes(
         "Contact [REDACTED_EMAIL] or [REDACTED_PHONE]."
     ]
 
+
 def test_ask_redacts_sources_from_existing_cache(api):
     question = "What time does happy hour start?"
 
@@ -560,6 +563,7 @@ def test_ask_redacts_sources_from_existing_cache(api):
     assert main._ASK_CACHE[(question.lower(), 3)]["sources"] == [
         "Contact [REDACTED_EMAIL] or [REDACTED_PHONE]."
     ]
+
 
 def test_stream_redacts_sources(api, configure_pipeline):
     configure_pipeline(
@@ -592,6 +596,7 @@ def test_stream_redacts_sources(api, configure_pipeline):
         "Contact [REDACTED_EMAIL] or [REDACTED_PHONE]."
     ]
 
+
 def test_search_redacts_source_documents(api, monkeypatch):
     monkeypatch.setattr(
         main,
@@ -617,3 +622,63 @@ def test_search_redacts_source_documents(api, monkeypatch):
             "score": 1,
         }
     ]
+
+
+@pytest.mark.parametrize("path", [
+    "/search?q=staff",
+    "/embed?q=staff",
+])
+def test_protected_endpoints_require_api_key(
+    api, monkeypatch, path
+):
+    monkeypatch.setattr(main, "API_KEY", "test-secret")
+
+    response = api.get(path)
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize("path", [
+    "/search?q=staff",
+    "/embed?q=staff",
+])
+def test_protected_endpoints_accept_valid_api_key(
+    api, monkeypatch, path
+):
+    monkeypatch.setattr(main, "API_KEY", "test-secret")
+
+    monkeypatch.setattr(
+        main,
+        "retrieve",
+        lambda q, k: (["Test document"], [0.98765], 0.1),
+    )
+
+    monkeypatch.setattr(
+        main,
+        "embed_fn",
+        lambda texts: [[0.1, 0.2, 0.3] for _ in texts],
+    )
+
+    response = api.get(
+        path,
+        headers={"X-API-Key": "test-secret"},
+    )
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("path", [
+    "/search?q=staff",
+    "/embed?q=staff",
+])
+def test_protected_endpoints_reject_invalid_api_key(
+    api, monkeypatch, path
+):
+    monkeypatch.setattr(main, "API_KEY", "test-secret")
+
+    response = api.get(
+        path,
+        headers={"X-API-Key": "wrong"},
+    )
+
+    assert response.status_code == 401

@@ -259,10 +259,12 @@ def redact_pii(text: str) -> str:
         text = pattern.sub(replacement, text)
     return text
 
+
 def redact_sources(sources: list[str]) -> list[str]:
     return [redact_pii(source) for source in sources]
 
-@app.get("/search")
+
+@app.get("/search", dependencies=[Depends(require_api_key)])
 @limiter.limit("30/minute")
 def search(request: Request, q: str, k: int = 3):
     chunks, scores, _ = retrieve(q, k)
@@ -291,9 +293,9 @@ def ask_pipeline(q: str, k: int = 3):
             # Ensure even previously cached entries are now safe.
             _ASK_CACHE[cache_key] = cached
             trace.update(
-                    output=cached["answer"],
-                    metadata={"cache": "hit"},
-                )
+                output=cached["answer"],
+                metadata={"cache": "hit"},
+            )
             yield {"event": "result", "data": {**cached, "cached": True}}
             return
 
@@ -645,7 +647,7 @@ def ask_stream(request: Request, q: str, k: int = 3):
     )
 
 
-@app.get("/embed")
+@app.get("/embed", dependencies=[Depends(require_api_key)])
 @limiter.limit("30/minute")
 def embed(request: Request, q: str):
     vector = embed_fn([q])[0]

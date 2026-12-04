@@ -6,6 +6,7 @@ import urllib.request
 
 BASE_URL = os.environ.get("RAG_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 K = int(os.environ.get("RAG_EVAL_K", "5"))
+API_KEY = os.environ.get("RAG_API_KEY")
 
 # Each case: query, a substring that uniquely identifies the correct doc in
 # kb.py (verified unique), and a group. Keep expect strings pinned to real,
@@ -25,9 +26,9 @@ CASES = [
     {"q": "can I bring my kids in the evening?",
         "expect": "under-18s",     "group": "easy"},
     {"q": "Where is the Frost Arena?",
-        "expect": "Courtland Road", "group": "easy"},
+        "expect": "Frostgate Lane", "group": "easy"},
     {"q": "what's the address?",
-        "expect": "Courtland Road", "group": "easy"},
+        "expect": "Frostgate Lane", "group": "easy"},
     {"q": "When is quiz night?",
         "expect": "7:30pm",         "group": "easy"},
     {"q": "is there a trivia evening?",
@@ -51,8 +52,8 @@ CASES = [
         "expect": "BK-7F3Q",   "group": "hard"},
     {"q": "who is staff member S-204?",
         "expect": "S-204",     "group": "hard"},
-    {"q": "what's the extension for staff member S-204?",
-        "expect": "S-204",     "group": "hard"},
+    {"q": "what role does staff member S-204 have?",
+     "expect": "S-204", "group": "hard"},
     {"q": "what is menu item SKU-30214?",
         "expect": "SKU-30214", "group": "hard"},
     {"q": "which membership tier does member M-10432 hold?",
@@ -63,8 +64,17 @@ CASES = [
 
 
 def search(query, k):
-    url = BASE_URL + "/search?" + urllib.parse.urlencode({"q": query, "k": k})
-    with urllib.request.urlopen(url, timeout=90) as resp:
+    url = BASE_URL + "/search?" + urllib.parse.urlencode(
+        {"q": query, "k": k}
+    )
+
+    headers = {}
+    if API_KEY:
+        headers["X-API-Key"] = API_KEY
+
+    request = urllib.request.Request(url, headers=headers)
+
+    with urllib.request.urlopen(request, timeout=90) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 

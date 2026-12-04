@@ -1,7 +1,7 @@
 import random
 
 CURATED = [
-    "The Frost Arena is a sports bar located at 26 Courtland Road, Oxford.",
+    "The Frost Arena is a sports bar located at 12 Frostgate Lane, Oxford.",
     "The Frost Arena is open Mon-Thu 4pm-midnight, Fri-Sat noon-2am, and Sun noon-11pm.",
     "Happy hour runs every weekday from 5pm to 7pm, with 2-for-1 on draught beer and house cocktails.",
     "The Frost Arena has 18 big screens and two 4-metre projector walls, showing Premier League, NBA, UFC, and Formula 1.",
@@ -51,6 +51,10 @@ _MONTHS = ["January", "February", "March", "April", "May", "June",
            "July", "August", "September", "October", "November", "December"]
 
 
+def _article(word: str) -> str:
+    return "an" if word[0].lower() in "aeiou" else "a"
+
+
 def _unique_codes(rng, prefix, body_fn, count, reserved):
     """Generate `count` unique '<prefix><body>' codes, avoiding `reserved`."""
     seen, out = set(reserved), []
@@ -83,8 +87,9 @@ def _generate_operational(seed=42):
         rng, "S-", lambda r: str(r.randint(100, 999)), 60, {"204"}
     )
     for c in codes:
+        role = rng.choice(_ROLES)
         docs.append(
-            f"Staff record S-{c[2:]} identifies a {rng.choice(_ROLES)}."
+            f"Staff record S-{c[2:]} identifies {_article(role)} {role}."
         )
 
     # Menu items (~60)
